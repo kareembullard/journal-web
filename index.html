@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Journal</title>
+<meta name="description" content="Daily journal with a habit checklist, mood ratings, and weekly/monthly reviews. Fictional demo data. Data stays in your browser via localStorage.">
+<style>
+  :root {
+    --bg: #f7f8fa; --surface: #ffffff; --border: #e2e5ea; --text: #1a1d23; --text-dim: #6b7280;
+    --accent: #2563eb; --accent-dim: #dbeafe; --danger: #dc2626; --danger-dim: #fee2e2;
+    --warn: #d97706; --warn-dim: #fef3c7; --good: #16a34a; --good-dim: #dcfce7; --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #0f1115; --surface: #181b21; --border: #2a2e37; --text: #e5e7eb; --text-dim: #9aa1ad; --accent: #60a5fa; --accent-dim: #1e3a5f; --danger: #f87171; --danger-dim: #3f1d1d; --warn: #fbbf24; --warn-dim: #3a2c0d; --good: #4ade80; --good-dim: #113321; }
+  }
+  :root[data-theme="dark"] { --bg: #0f1115; --surface: #181b21; --border: #2a2e37; --text: #e5e7eb; --text-dim: #9aa1ad; --accent: #60a5fa; --accent-dim: #1e3a5f; --danger: #f87171; --danger-dim: #3f1d1d; --warn: #fbbf24; --warn-dim: #3a2c0d; --good: #4ade80; --good-dim: #113321; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.1rem; margin: 0 0 .8rem; }
+  .sub { color: var(--text-dim); font-size: .92rem; margin: 0 0 1rem; }
+  .privacy-note { font-size: .78rem; color: var(--text-dim); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; margin-bottom: 1.25rem; }
+
+  .top-nav { display: flex; gap: .4rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+  .top-nav a { padding: .4rem .9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); font-size: .85rem; cursor: pointer; text-decoration: none; }
+  .top-nav a.active { background: var(--accent-dim); color: var(--accent); border-color: transparent; font-weight: 600; }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; margin-bottom: 1.5rem; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .9rem 1rem; }
+  .stat-card .n { font-size: 1.5rem; font-weight: 700; }
+  .stat-card .l { font-size: .78rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: .02em; }
+
+  .section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; margin-bottom: 1.25rem; }
+
+  ul.entities { list-style: none; margin: 0; padding: 0; }
+  li.entity { display: flex; align-items: center; gap: .8rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; margin-bottom: .5rem; cursor: pointer; }
+  li.entity:hover { background: var(--accent-dim); }
+  li.entity .e-main { flex: 1; }
+  li.entity .e-title { font-size: .92rem; font-weight: 600; }
+  li.entity .e-meta { font-size: .78rem; color: var(--text-dim); }
+  .tag { display: inline-block; font-size: .7rem; font-weight: 700; padding: .12rem .5rem; border-radius: 999px; margin-left: .4rem; }
+  .tag.mood-great { background: var(--good-dim); color: var(--good); }
+  .tag.mood-ok { background: var(--warn-dim); color: var(--warn); }
+  .tag.mood-rough { background: var(--danger-dim); color: var(--danger); }
+  .tag.linked { background: var(--accent-dim); color: var(--accent); }
+  .habit-frac { font-size: .78rem; color: var(--text-dim); }
+
+  .empty { text-align: center; color: var(--text-dim); padding: 2rem 0; }
+
+  .btn { padding: .55rem 1.05rem; border-radius: var(--radius); border: none; background: var(--accent); color: #fff; font-size: .88rem; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: transparent; color: var(--text-dim); border: 1px solid var(--border); }
+  .btn.danger { background: var(--danger); }
+
+  .edit-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+  .edit-field { margin-bottom: .7rem; }
+  .edit-field label { display: block; font-size: .78rem; color: var(--text-dim); margin-bottom: .25rem; }
+  .edit-field input[type=text], .edit-field input[type=date], .edit-field input[type=number], .edit-field textarea, .edit-field select {
+    width: 100%; padding: .5rem .6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); font-size: .9rem; font-family: inherit;
+  }
+  .edit-field textarea { min-height: 70px; resize: vertical; }
+  .edit-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .edit-row .edit-field { flex: 1; min-width: 140px; }
+  .edit-actions { display: flex; gap: .6rem; margin-top: 1rem; }
+  .checklist { max-height: 320px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .7rem; background: var(--bg); }
+
+  .habit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .4rem .8rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: .8rem; }
+  .habit-check { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+  .habit-check input { width: auto; }
+
+  footer { margin-top: 2.5rem; text-align: center; font-size: .78rem; color: var(--text-dim); }
+  footer a { color: var(--text-dim); }
+</style>
+</head>
+<body>
+<div id="kb-app-nav" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.5rem 1rem;background:#181b21;color:#e5e7eb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:13px;border-bottom:1px solid #2a2e37;position:relative;z-index:99999;box-sizing:border-box;">
+  <a href="https://kareembullard.github.io/" style="color:#e5e7eb;text-decoration:none;font-weight:600;white-space:nowrap;">🏠 Home</a>
+  <div style="position:relative;">
+    <button id="kb-apps-btn" type="button" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:.3rem .7rem;font:inherit;cursor:pointer;">Apps ▾</button>
+    <div id="kb-apps-menu" style="display:none;position:absolute;top:130%;left:0;background:#181b21;border:1px solid #2a2e37;border-radius:8px;padding:.4rem;min-width:260px;max-height:70vh;overflow-y:auto;box-shadow:0 8px 24px rgba(0,0,0,.45);"></div>
+  </div>
+  <button id="kb-theme-btn" type="button" title="Toggle light/dark theme" style="background:transparent;color:#e5e7eb;border:1px solid #2a2e37;border-radius:6px;padding:.25rem .55rem;font:inherit;cursor:pointer;line-height:1;">🌙</button>
+  <span id="kb-current-app" style="color:#9aa1ad;white-space:nowrap;"></span>
+</div>
+<script>
+(function () {
+  var THEME_KEY = "kb-theme";
+  function systemPrefersDark() { return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches; }
+  function savedTheme() {
+    var v = localStorage.getItem(THEME_KEY);
+    return (v === "light" || v === "dark") ? v : null;
+  }
+  function effectiveTheme() { return savedTheme() || (systemPrefersDark() ? "dark" : "light"); }
+  function applyTheme() {
+    var saved = savedTheme();
+    if (saved) document.documentElement.setAttribute("data-theme", saved);
+    else document.documentElement.removeAttribute("data-theme");
+  }
+  applyTheme();
+  var themeBtn = document.getElementById("kb-theme-btn");
+  function updateThemeBtn() {
+    var dark = effectiveTheme() === "dark";
+    themeBtn.textContent = dark ? "☀️" : "🌙";
+  }
+  updateThemeBtn();
+  themeBtn.addEventListener("click", function () {
+    var next = effectiveTheme() === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme();
+    updateThemeBtn();
+  });
+
+  if (window.self !== window.top) {
+    var framedBar = document.getElementById("kb-app-nav");
+    if (framedBar) framedBar.style.display = "none";
+    return;
+  }
+  var KB_APPS = [
+    { group: "Personal Systems Suite", name: "Systems Catalog Explorer", repo: "systems-catalog-explorer-web" },
+    { group: "Personal Systems Suite", name: "Tool Inventory Browser", repo: "tool-inventory-browser-web" },
+    { group: "Personal Systems Suite", name: "Snippet & Shortcut Launcher", repo: "snippet-launcher-web" },
+    { group: "Personal Systems Suite", name: "Product / Income Calculator", repo: "product-income-calculator-web" },
+    { group: "Personal Systems Suite", name: "Food Inventory", repo: "food-inventory-web" },
+    { group: "Personal Systems Suite", name: "Quick Capture", repo: "quick-capture-web" },
+    { group: "Personal Systems Suite", name: "Journal", repo: "journal-web" },
+    { group: "Quizzes & Utilities", name: "Quiz Arcade", repo: "powerbi-quiz" },
+    { group: "Quizzes & Utilities", name: "AI Studio Renamer", repo: "ai-studio-renamer" },
+    { group: "Project Dashboards", name: "PM Dashboard", repo: "pm-dashboard" },
+    { group: "Project Dashboards", name: "Portfolio Dashboard", repo: "portfolio-dashboard" },
+    { group: "Project Dashboards", name: "WBS Portfolio", repo: "wbs-portfolio" },
+    { group: "Project Dashboards", name: "Sacrifice Metrics", repo: "sacrifice-metrics" },
+    { group: "Showcase Demos", name: "Asset Management System", repo: "asset-hub-web" },
+    { group: "Showcase Demos", name: "Project Portfolio Manager", repo: "project-portfolio-manager-web" },
+    { group: "Showcase Demos", name: "Agile Sprint Manager", repo: "sprint-planner-web" },
+    { group: "Showcase Demos", name: "Property Risk Manager", repo: "landlord-risk-manager-web" },
+    { group: "Showcase Demos", name: "Learning & Media Tracker", repo: "learning-hub-web" },
+    { group: "Showcase Demos", name: "AI Business Framework", repo: "ai-wealth-framework-web" },
+    { group: "Showcase Demos", name: "RSS Feed Reader", repo: "rss-feed-reader-web" },
+    { group: "Showcase Demos", name: "Personal Growth Tracker", repo: "flourishing-life-web" },
+    { group: "Showcase Demos", name: "Phase System Manager", repo: "phase-system-manager-web" },
+  ];
+  var CURRENT_REPO = "journal-web";
+
+  var current = KB_APPS.find(function (a) { return a.repo === CURRENT_REPO; });
+  var currentSpan = document.getElementById("kb-current-app");
+  if (current && currentSpan) currentSpan.textContent = "— " + current.name;
+
+  var menu = document.getElementById("kb-apps-menu");
+  var groups = {};
+  KB_APPS.forEach(function (a) {
+    (groups[a.group] = groups[a.group] || []).push(a);
+  });
+  Object.keys(groups).forEach(function (g) {
+    var h = document.createElement("div");
+    h.textContent = g;
+    h.style.cssText = "color:#6b7280;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:.4rem .5rem .2rem;";
+    menu.appendChild(h);
+    groups[g].forEach(function (a) {
+      var isCurrent = a.repo === CURRENT_REPO;
+      var link = document.createElement(isCurrent ? "span" : "a");
+      link.textContent = (isCurrent ? "● " : "") + a.name;
+      if (!isCurrent) link.href = "https://kareembullard.github.io/" + a.repo + "/";
+      link.style.cssText = "display:block;padding:.35rem .5rem;border-radius:5px;text-decoration:none;font-size:13px;" +
+        (isCurrent ? "color:#60a5fa;font-weight:600;" : "color:#e5e7eb;");
+      if (!isCurrent) {
+        link.addEventListener("mouseenter", function () { link.style.background = "#242832"; });
+        link.addEventListener("mouseleave", function () { link.style.background = "transparent"; });
+      }
+      menu.appendChild(link);
+    });
+  });
+
+  var btn = document.getElementById("kb-apps-btn");
+  btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    menu.style.display = menu.style.display === "block" ? "none" : "block";
+  });
+  document.addEventListener("click", function () { menu.style.display = "none"; });
+})();
+</script>
+
+<div class="wrap">
+  <h1>📔 Journal</h1>
+  <p class="sub">Daily journal with a habit checklist, mood ratings, and weekly/monthly reviews.</p>
+  <div class="privacy-note">🔒 Fictional demo data — modeled on a real personal journaling workflow, but every entry here is made up for portfolio purposes. Your own entries stay in <em>your</em> browser (<code>localStorage</code>).</div>
+
+  <div class="top-nav" id="top-nav">
+    <a data-route="dashboard">Dashboard</a>
+    <a data-route="journal">Journal</a>
+    <a data-route="weekly">Weekly Reviews</a>
+    <a data-route="monthly">Monthly Reviews</a>
+  </div>
+
+  <div id="edit-toolbar" style="display:flex; gap:.6rem; margin-bottom:1rem;"></div>
+
+  <div id="app"></div>
+
+  <footer>
+    Data lives only in your browser. Source: <a href="https://github.com/kareembullard/journal-web" target="_blank" rel="noopener">journal-web</a>
+  </footer>
+</div>
+
+<script>
+const STORAGE_KEY = "journal-web:data";
+
+const HABITS = [
+  "Wake On Time", "Meditate", "Plan Day", "Morning Walk",
+  "Workout", "Stretch", "Focus Work Block", "Read / Study",
+  "Drink Water Goal", "No Late Snacking", "Screen-Free Wind Down",
+  "Night Journal", "Sleep On Time", "Check In With Family",
+];
+
+function emptyHabits() {
+  const h = {};
+  HABITS.forEach(name => { h[name] = false; });
+  return h;
+}
+function withHabits(trueList) {
+  const h = emptyHabits();
+  trueList.forEach(name => { if (name in h) h[name] = true; });
+  return h;
+}
+
+const RATING_FIELDS = ["moodMorning", "moodEvening", "health", "productivity"];
+const RATING_LABEL = { moodMorning: "Morning Mood", moodEvening: "Evening Mood", health: "Health", productivity: "Productivity" };
+
+const SEED = {
+  entries: [
+    {
+      id: "J1", date: "2026-07-06", hoursSlept: 7.5,
+      habits: withHabits(["Wake On Time", "Meditate", "Plan Day", "Morning Walk", "Workout", "Focus Work Block", "Night Journal", "Sleep On Time"]),
+      moodMorning: 4, moodEvening: 4, health: 4, productivity: 4,
+      today: "Kicked off the week with a clear plan — three priorities, no more.",
+      wins: "Shipped the first draft of the client proposal before lunch.",
+      gratitude: "Quiet morning coffee on the porch before the day got loud.",
+      focus: "Deep work block on the proposal, then a short walk to reset.",
+      sourceCaptureIds: [],
+    },
+    {
+      id: "J2", date: "2026-07-07", hoursSlept: 6.5,
+      habits: withHabits(["Wake On Time", "Plan Day", "Workout", "Stretch", "Focus Work Block", "Read / Study", "Sleep On Time"]),
+      moodMorning: 3, moodEvening: 3, health: 3, productivity: 3,
+      today: "Slower start, meetings ran long. Still got a workout in.",
+      wins: "Held my boundary on a scope-creep request without over-explaining.",
+      gratitude: "A friend checked in out of nowhere — good timing.",
+      focus: "Clear the inbox backlog before it snowballs.",
+      sourceCaptureIds: [],
+    },
+    {
+      id: "J3", date: "2026-07-08", hoursSlept: 8,
+      habits: withHabits(["Wake On Time", "Meditate", "Plan Day", "Morning Walk", "Stretch", "Focus Work Block", "Drink Water Goal", "Screen-Free Wind Down", "Night Journal", "Sleep On Time"]),
+      moodMorning: 5, moodEvening: 5, health: 5, productivity: 4,
+      today: "Best day of the week so far. Everything just flowed.",
+      wins: "Finished the proposal and sent it a day early.",
+      gratitude: "Genuinely proud of how the week is shaping up.",
+      focus: "Protect the momentum — no new commitments today.",
+      sourceCaptureIds: [],
+    },
+    {
+      id: "J4", date: "2026-07-09", hoursSlept: 5.5,
+      habits: withHabits(["Plan Day", "Focus Work Block", "Check In With Family"]),
+      moodMorning: 2, moodEvening: 3, health: 2, productivity: 2,
+      today: "Rough night of sleep — moved slow all morning, picked up in the afternoon.",
+      wins: "Called it early instead of pushing through and making mistakes.",
+      gratitude: "Family dinner turned a bad day around.",
+      focus: "Recover — early night, no screens after 9.",
+      sourceCaptureIds: [],
+    },
+    {
+      id: "J5", date: "2026-07-10", hoursSlept: 7,
+      habits: withHabits(["Wake On Time", "Meditate", "Plan Day", "Morning Walk", "Workout", "Stretch", "Focus Work Block", "Read / Study", "Drink Water Goal", "Night Journal", "Sleep On Time"]),
+      moodMorning: 4, moodEvening: 4, health: 4, productivity: 4,
+      today: "Back on track. Closed out the week strong.",
+      wins: "Client loved the proposal — signed by Friday afternoon.",
+      gratitude: "The Tuesday reset really did carry through the rest of the week.",
+      focus: "Wrap loose ends, plan next week before logging off.",
+      sourceCaptureIds: [],
+    },
+    {
+      id: "J6", date: "2026-07-13", hoursSlept: 7,
+      habits: withHabits(["Wake On Time", "Plan Day", "Morning Walk", "Workout", "Focus Work Block", "Sleep On Time"]),
+      moodMorning: 4, moodEvening: 3, health: 4, productivity: 3,
+      today: "New week, new goals. Onboarding a new project.",
+      wins: "Scoped the new project cleanly in one sitting.",
+      gratitude: "Coffee with a mentor — good perspective going in.",
+      focus: "Kickoff call prep.",
+      sourceCaptureIds: [],
+    },
+  ],
+  weeklyReviews: [
+    {
+      id: "W1", weekLabel: "Week of Jul 6 – Jul 10, 2026",
+      mainGoals: "Finish and send the client proposal. Keep morning routine intact even on the hard days.",
+      wins: "Proposal shipped a day early and got signed by Friday. Held the line on scope creep.",
+      lessons: "One bad night of sleep can cascade into a whole rough day — protecting sleep is not optional.",
+      rating: 4, goalCompletionPct: 90,
+    },
+    {
+      id: "W2", weekLabel: "Week of Jun 29 – Jul 3, 2026",
+      mainGoals: "Clear the backlog from the prior sprint and start the client proposal outline.",
+      wins: "Backlog cleared by Wednesday, giving two clear days for the proposal outline.",
+      lessons: "Front-loading the unpleasant admin work early in the week made the rest of it lighter.",
+      rating: 3, goalCompletionPct: 75,
+    },
+  ],
+  monthlyReviews: [
+    {
+      id: "M1", monthLabel: "June 2026",
+      mainGoals: "Land one new client, rebuild the morning routine after a slow May.",
+      wins: "New client signed mid-month; morning routine held on 20 of 30 days.",
+      lessons: "The routine sticks best when the first habit (wake time) is protected — everything else follows from it.",
+      rating: 4, goalCompletionPct: 80,
+    },
+  ],
+};
+
+function structuredCloneish(o) { return JSON.parse(JSON.stringify(o)); }
+function persistSeed(seeded) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded)); } catch (e) {} }
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) { const seeded = structuredCloneish(SEED); persistSeed(seeded); return seeded; }
+    const parsed = JSON.parse(raw);
+    if (!parsed.entries || !parsed.weeklyReviews || !parsed.monthlyReviews) { const seeded = structuredCloneish(SEED); persistSeed(seeded); return seeded; }
+    return parsed;
+  } catch { const seeded = structuredCloneish(SEED); persistSeed(seeded); return seeded; }
+}
+function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+let state = loadState();
+
+let nextIdCounter = Math.max(0, ...[...state.entries, ...state.weeklyReviews, ...state.monthlyReviews].map(x => parseInt((x.id || "").replace(/\D/g, ""), 10) || 0)) + 1;
+function nextId() { return "J" + nextIdCounter++; }
+
+function findEntry(id) { return state.entries.find(e => e.id === id); }
+function findWeekly(id) { return state.weeklyReviews.find(w => w.id === id); }
+function findMonthly(id) { return state.monthlyReviews.find(m => m.id === id); }
+
+function habitCount(entry) { return HABITS.filter(h => entry.habits[h]).length; }
+function avgRating(entry) { return RATING_FIELDS.reduce((s, f) => s + (entry[f] || 0), 0) / RATING_FIELDS.length; }
+function moodTag(avg) { return avg >= 4 ? "mood-great" : avg >= 2.5 ? "mood-ok" : "mood-rough"; }
+function moodEmoji(avg) { return avg >= 4 ? "😄" : avg >= 2.5 ? "🙂" : "😕"; }
+
+function emptyMsg(text) { const d = document.createElement("div"); d.className = "empty"; d.textContent = text; return d; }
+
+// --- Cross-app link: quick-capture-web and journal-web are both static GitHub Pages apps
+// under kareembullard.github.io, so they share one localStorage origin. Journal-type
+// Quick Capture entries can be pulled into a day's journal entry as a starting point. ---
+function readLinkedCaptures() {
+  try {
+    const raw = localStorage.getItem("quick-capture-web:entries");
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!Array.isArray(data)) return null;
+    return data.filter(e => e.type === "Journal");
+  } catch { return null; }
+}
+
+function openCaptureImportPicker() {
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = "Import from Quick Capture";
+  app.appendChild(h2);
+
+  const captures = readLinkedCaptures();
+  if (!captures) {
+    app.appendChild(emptyMsg("Quick Capture's data hasn't loaded in this browser yet — open quick-capture-web once (same browser) and come back."));
+    const backBtn = document.createElement("button");
+    backBtn.className = "btn"; backBtn.textContent = "← Back to Journal";
+    backBtn.addEventListener("click", () => goRoute("journal"));
+    app.appendChild(backBtn);
+    return;
+  }
+
+  const alreadyImported = new Set(state.entries.flatMap(e => e.sourceCaptureIds || []));
+  const importable = captures.filter(c => !alreadyImported.has(c.id));
+
+  if (!importable.length) {
+    app.appendChild(emptyMsg("No new Journal-type captures to import — add some in Quick Capture first, or everything captured is already in your journal."));
+  }
+
+  const selected = new Set();
+  const panel = document.createElement("div"); panel.className = "edit-panel";
+  const list = document.createElement("div"); list.className = "checklist";
+  importable.forEach(c => {
+    const label = document.createElement("label");
+    label.style.display = "block"; label.style.padding = ".3rem 0"; label.style.fontSize = ".85rem";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.addEventListener("change", () => { if (cb.checked) selected.add(c.id); else selected.delete(c.id); });
+    label.appendChild(cb);
+    const dateStr = (c.timestamp || "").slice(0, 10) || "unknown date";
+    label.appendChild(document.createTextNode(" [" + dateStr + "] " + c.body.slice(0, 80) + (c.body.length > 80 ? "…" : "")));
+    list.appendChild(label);
+  });
+  panel.appendChild(list);
+
+  const actions = document.createElement("div"); actions.className = "edit-actions";
+  const importSelectedBtn = document.createElement("button");
+  importSelectedBtn.className = "btn primary"; importSelectedBtn.textContent = "Import selected";
+  importSelectedBtn.addEventListener("click", () => {
+    importable.filter(c => selected.has(c.id)).forEach(c => {
+      const dateStr = (c.timestamp || "").slice(0, 10) || todayStr();
+      let entry = state.entries.find(e => e.date === dateStr);
+      if (!entry) {
+        entry = {
+          id: nextId(), date: dateStr, hoursSlept: null, habits: emptyHabits(),
+          moodMorning: null, moodEvening: null, health: null, productivity: null,
+          today: "", wins: "", gratitude: "", focus: "", sourceCaptureIds: [],
+        };
+        state.entries.push(entry);
+      }
+      entry.today = entry.today ? entry.today + "\n\n" + c.body : c.body;
+      entry.sourceCaptureIds = entry.sourceCaptureIds || [];
+      entry.sourceCaptureIds.push(c.id);
+    });
+    saveState(); goRoute("journal");
+  });
+  actions.appendChild(importSelectedBtn);
+  const cancelBtn = document.createElement("button");
+  cancelBtn.className = "btn secondary"; cancelBtn.textContent = "Cancel";
+  cancelBtn.addEventListener("click", () => goRoute("journal"));
+  actions.appendChild(cancelBtn);
+  panel.appendChild(actions);
+  app.appendChild(panel);
+}
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// ---------- Dashboard ----------
+function renderDashboard() {
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = "Dashboard";
+  app.appendChild(h2);
+
+  const sorted = [...state.entries].sort((a, b) => b.date.localeCompare(a.date));
+  const last7 = sorted.slice(0, 7);
+  const avgMood = last7.length ? last7.reduce((s, e) => s + avgRating(e), 0) / last7.length : 0;
+  const avgHabits = last7.length ? last7.reduce((s, e) => s + habitCount(e), 0) / last7.length : 0;
+
+  const statGrid = document.createElement("div"); statGrid.className = "stat-grid";
+  const stats = [
+    { n: state.entries.length, l: "Journal Entries" },
+    { n: avgMood ? avgMood.toFixed(1) + " / 5" : "—", l: "Avg Mood (last 7)" },
+    { n: avgHabits ? avgHabits.toFixed(1) + " / " + HABITS.length : "—", l: "Avg Habits (last 7)" },
+    { n: state.weeklyReviews.length, l: "Weekly Reviews" },
+    { n: state.monthlyReviews.length, l: "Monthly Reviews" },
+  ];
+  stats.forEach(s => {
+    const card = document.createElement("div"); card.className = "stat-card";
+    const n = document.createElement("div"); n.className = "n"; n.textContent = s.n;
+    const l = document.createElement("div"); l.className = "l"; l.textContent = s.l;
+    card.append(n, l);
+    statGrid.appendChild(card);
+  });
+  app.appendChild(statGrid);
+
+  const captures = readLinkedCaptures();
+  const captureSection = document.createElement("div"); captureSection.className = "section";
+  const ch3 = document.createElement("h2"); ch3.style.fontSize = "1rem"; ch3.textContent = "Quick Capture";
+  captureSection.appendChild(ch3);
+  if (captures) {
+    const alreadyImported = new Set(state.entries.flatMap(e => e.sourceCaptureIds || []));
+    const pending = captures.filter(c => !alreadyImported.has(c.id)).length;
+    const p = document.createElement("p"); p.className = "sub"; p.style.margin = "0";
+    p.textContent = "🔗 live — " + captures.length + " Journal-type captures found, " + pending + " not yet imported.";
+    captureSection.appendChild(p);
+  } else {
+    captureSection.appendChild(emptyMsg("Quick Capture hasn't loaded in this browser yet — open quick-capture-web once and come back."));
+  }
+  app.appendChild(captureSection);
+
+  const recentSection = document.createElement("div"); recentSection.className = "section";
+  const rh3 = document.createElement("h2"); rh3.style.fontSize = "1rem"; rh3.textContent = "Recent Entries";
+  recentSection.appendChild(rh3);
+  if (!sorted.length) {
+    recentSection.appendChild(emptyMsg("No journal entries yet."));
+  } else {
+    const ul = document.createElement("ul"); ul.className = "entities";
+    sorted.slice(0, 5).forEach(e => ul.appendChild(entryRow(e)));
+    recentSection.appendChild(ul);
+  }
+  app.appendChild(recentSection);
+}
+
+// ---------- Journal ----------
+function entryRow(e) {
+  const li = document.createElement("li"); li.className = "entity";
+  const main = document.createElement("div"); main.className = "e-main";
+  const title = document.createElement("div"); title.className = "e-title";
+  title.textContent = e.date;
+  const avg = avgRating(e);
+  if (avg) {
+    const tag = document.createElement("span"); tag.className = "tag " + moodTag(avg);
+    tag.textContent = moodEmoji(avg) + " " + avg.toFixed(1);
+    title.appendChild(tag);
+  }
+  if ((e.sourceCaptureIds || []).length) {
+    const tag = document.createElement("span"); tag.className = "tag linked";
+    tag.textContent = "🔗 " + e.sourceCaptureIds.length + " capture" + (e.sourceCaptureIds.length > 1 ? "s" : "");
+    title.appendChild(tag);
+  }
+  const meta = document.createElement("div"); meta.className = "e-meta";
+  meta.innerHTML = "";
+  meta.appendChild(document.createTextNode((e.today || "").slice(0, 90) || "No notes yet"));
+  const frac = document.createElement("div"); frac.className = "habit-frac";
+  frac.textContent = habitCount(e) + " / " + HABITS.length + " habits • " + (e.hoursSlept != null ? e.hoursSlept + "h sleep" : "no sleep logged");
+  main.append(title, meta, frac);
+  li.appendChild(main);
+  li.addEventListener("click", () => openEntryForm(e.id));
+  return li;
+}
+
+function renderJournal() {
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = "Journal";
+  app.appendChild(h2);
+
+  const addBtn = document.createElement("button");
+  addBtn.className = "btn"; addBtn.textContent = "+ New Entry";
+  addBtn.addEventListener("click", () => openEntryForm(null));
+  app.appendChild(addBtn);
+
+  const importBtn = document.createElement("button");
+  importBtn.className = "btn secondary"; importBtn.textContent = "Import from Quick Capture";
+  importBtn.style.marginLeft = ".5rem";
+  importBtn.addEventListener("click", () => openCaptureImportPicker());
+  app.appendChild(importBtn);
+
+  const ul = document.createElement("ul"); ul.className = "entities"; ul.style.marginTop = "1rem";
+  app.appendChild(ul);
+  const sorted = [...state.entries].sort((a, b) => b.date.localeCompare(a.date));
+  if (!sorted.length) {
+    app.appendChild(emptyMsg("No journal entries yet."));
+  } else {
+    sorted.forEach(e => ul.appendChild(entryRow(e)));
+  }
+}
+
+function openEntryForm(id) {
+  const existing = id ? findEntry(id) : null;
+  const draft = existing ? { ...existing, habits: { ...existing.habits } } : {
+    date: todayStr(), hoursSlept: "", habits: emptyHabits(),
+    moodMorning: 3, moodEvening: 3, health: 3, productivity: 3,
+    today: "", wins: "", gratitude: "", focus: "", sourceCaptureIds: [],
+  };
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = existing ? "Edit Entry" : "New Entry";
+  app.appendChild(h2);
+  const panel = document.createElement("div"); panel.className = "edit-panel";
+  app.appendChild(panel);
+
+  function field(label, input) {
+    const f = document.createElement("div"); f.className = "edit-field";
+    const l = document.createElement("label"); l.textContent = label;
+    f.append(l, input); return f;
+  }
+
+  const dateInput = document.createElement("input"); dateInput.type = "date"; dateInput.value = draft.date;
+  const sleepInput = document.createElement("input"); sleepInput.type = "number"; sleepInput.step = "0.5"; sleepInput.min = "0"; sleepInput.max = "24"; sleepInput.value = draft.hoursSlept ?? "";
+
+  const row1 = document.createElement("div"); row1.className = "edit-row";
+  row1.append(field("Date", dateInput), field("Hours Slept", sleepInput));
+  panel.appendChild(row1);
+
+  const ratingSelects = {};
+  const ratingRow = document.createElement("div"); ratingRow.className = "edit-row";
+  RATING_FIELDS.forEach(f => {
+    const sel = document.createElement("select");
+    [1, 2, 3, 4, 5].forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = n; if (n === draft[f]) o.selected = true; sel.appendChild(o); });
+    ratingSelects[f] = sel;
+    ratingRow.appendChild(field(RATING_LABEL[f], sel));
+  });
+  panel.appendChild(ratingRow);
+
+  const habitLabel = document.createElement("label"); habitLabel.textContent = "Habits"; habitLabel.style.cssText = "display:block;font-size:.78rem;color:var(--text-dim);margin:.8rem 0 .3rem;";
+  panel.appendChild(habitLabel);
+  const habitGrid = document.createElement("div"); habitGrid.className = "habit-grid";
+  const habitChecks = {};
+  HABITS.forEach(h => {
+    const wrap = document.createElement("label"); wrap.className = "habit-check";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!draft.habits[h];
+    habitChecks[h] = cb;
+    wrap.append(cb, document.createTextNode(h));
+    habitGrid.appendChild(wrap);
+  });
+  panel.appendChild(habitGrid);
+
+  const todayInput = document.createElement("textarea"); todayInput.value = draft.today;
+  const winsInput = document.createElement("textarea"); winsInput.value = draft.wins;
+  const gratitudeInput = document.createElement("textarea"); gratitudeInput.value = draft.gratitude;
+  const focusInput = document.createElement("textarea"); focusInput.value = draft.focus;
+  panel.appendChild(field("Today", todayInput));
+  panel.appendChild(field("Wins", winsInput));
+  panel.appendChild(field("Gratitude", gratitudeInput));
+  panel.appendChild(field("Focus", focusInput));
+
+  const actions = document.createElement("div"); actions.className = "edit-actions";
+  const saveBtn = document.createElement("button"); saveBtn.className = "btn primary"; saveBtn.textContent = "Save";
+  saveBtn.addEventListener("click", () => {
+    const date = dateInput.value || todayStr();
+    const hoursSlept = sleepInput.value === "" ? null : parseFloat(sleepInput.value);
+    const habits = {};
+    HABITS.forEach(h => { habits[h] = habitChecks[h].checked; });
+    const ratings = {};
+    RATING_FIELDS.forEach(f => { ratings[f] = parseInt(ratingSelects[f].value, 10); });
+    const payload = {
+      date, hoursSlept, habits, ...ratings,
+      today: todayInput.value.trim(), wins: winsInput.value.trim(),
+      gratitude: gratitudeInput.value.trim(), focus: focusInput.value.trim(),
+    };
+    if (existing) { Object.assign(existing, payload); }
+    else { state.entries.push({ id: nextId(), sourceCaptureIds: [], ...payload }); }
+    saveState(); goRoute("journal");
+  });
+  const cancelBtn = document.createElement("button"); cancelBtn.className = "btn secondary"; cancelBtn.textContent = "Cancel";
+  cancelBtn.addEventListener("click", () => goRoute("journal"));
+  actions.append(saveBtn, cancelBtn);
+  if (existing) {
+    const delBtn = document.createElement("button"); delBtn.className = "btn danger"; delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", () => {
+      if (!confirm("Delete this journal entry?")) return;
+      state.entries = state.entries.filter(e => e.id !== existing.id);
+      saveState(); goRoute("journal");
+    });
+    actions.appendChild(delBtn);
+  }
+  panel.appendChild(actions);
+}
+
+// ---------- Weekly Reviews ----------
+function reviewRow(r, kind) {
+  const li = document.createElement("li"); li.className = "entity";
+  const main = document.createElement("div"); main.className = "e-main";
+  const title = document.createElement("div"); title.className = "e-title";
+  title.textContent = kind === "weekly" ? r.weekLabel : r.monthLabel;
+  if (r.rating) {
+    const tag = document.createElement("span"); tag.className = "tag " + moodTag(r.rating);
+    tag.textContent = "★ " + r.rating;
+    title.appendChild(tag);
+  }
+  const meta = document.createElement("div"); meta.className = "e-meta";
+  meta.textContent = (r.mainGoals || "").slice(0, 100);
+  const frac = document.createElement("div"); frac.className = "habit-frac";
+  frac.textContent = "Goal completion: " + (r.goalCompletionPct != null ? r.goalCompletionPct + "%" : "—");
+  main.append(title, meta, frac);
+  li.appendChild(main);
+  li.addEventListener("click", () => kind === "weekly" ? openWeeklyForm(r.id) : openMonthlyForm(r.id));
+  return li;
+}
+
+function renderWeekly() {
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = "Weekly Reviews";
+  app.appendChild(h2);
+  const addBtn = document.createElement("button");
+  addBtn.className = "btn"; addBtn.textContent = "+ New Weekly Review";
+  addBtn.addEventListener("click", () => openWeeklyForm(null));
+  app.appendChild(addBtn);
+  const ul = document.createElement("ul"); ul.className = "entities"; ul.style.marginTop = "1rem";
+  app.appendChild(ul);
+  if (!state.weeklyReviews.length) { app.appendChild(emptyMsg("No weekly reviews yet.")); return; }
+  state.weeklyReviews.forEach(r => ul.appendChild(reviewRow(r, "weekly")));
+}
+
+function reviewFormFields(panel, draft, labelWeekOrMonth) {
+  function field(label, input) {
+    const f = document.createElement("div"); f.className = "edit-field";
+    const l = document.createElement("label"); l.textContent = label;
+    f.append(l, input); return f;
+  }
+  const labelInput = document.createElement("input"); labelInput.type = "text"; labelInput.value = draft.label || "";
+  panel.appendChild(field(labelWeekOrMonth, labelInput));
+
+  const goalsInput = document.createElement("textarea"); goalsInput.value = draft.mainGoals || "";
+  const winsInput = document.createElement("textarea"); winsInput.value = draft.wins || "";
+  const lessonsInput = document.createElement("textarea"); lessonsInput.value = draft.lessons || "";
+  panel.appendChild(field("Main Goals", goalsInput));
+  panel.appendChild(field("Wins", winsInput));
+  panel.appendChild(field("Lessons", lessonsInput));
+
+  const row = document.createElement("div"); row.className = "edit-row";
+  const ratingSel = document.createElement("select");
+  [1, 2, 3, 4, 5].forEach(n => { const o = document.createElement("option"); o.value = n; o.textContent = n; if (n === draft.rating) o.selected = true; ratingSel.appendChild(o); });
+  const pctInput = document.createElement("input"); pctInput.type = "number"; pctInput.min = "0"; pctInput.max = "100"; pctInput.value = draft.goalCompletionPct ?? "";
+  row.append(field("Rating", ratingSel), field("Goal Completion %", pctInput));
+  panel.appendChild(row);
+
+  return { labelInput, goalsInput, winsInput, lessonsInput, ratingSel, pctInput };
+}
+
+function openWeeklyForm(id) {
+  const existing = id ? findWeekly(id) : null;
+  const draft = existing ? { ...existing, label: existing.weekLabel } : { label: "", mainGoals: "", wins: "", lessons: "", rating: 3, goalCompletionPct: "" };
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = existing ? "Edit Weekly Review" : "New Weekly Review";
+  app.appendChild(h2);
+  const panel = document.createElement("div"); panel.className = "edit-panel";
+  app.appendChild(panel);
+  const f = reviewFormFields(panel, draft, "Week Label");
+
+  const actions = document.createElement("div"); actions.className = "edit-actions";
+  const saveBtn = document.createElement("button"); saveBtn.className = "btn primary"; saveBtn.textContent = "Save";
+  saveBtn.addEventListener("click", () => {
+    const payload = {
+      weekLabel: f.labelInput.value.trim() || "Untitled Week",
+      mainGoals: f.goalsInput.value.trim(), wins: f.winsInput.value.trim(), lessons: f.lessonsInput.value.trim(),
+      rating: parseInt(f.ratingSel.value, 10),
+      goalCompletionPct: f.pctInput.value === "" ? null : parseInt(f.pctInput.value, 10),
+    };
+    if (existing) { Object.assign(existing, payload); }
+    else { state.weeklyReviews.push({ id: "W" + nextIdCounter++, ...payload }); }
+    saveState(); goRoute("weekly");
+  });
+  const cancelBtn = document.createElement("button"); cancelBtn.className = "btn secondary"; cancelBtn.textContent = "Cancel";
+  cancelBtn.addEventListener("click", () => goRoute("weekly"));
+  actions.append(saveBtn, cancelBtn);
+  if (existing) {
+    const delBtn = document.createElement("button"); delBtn.className = "btn danger"; delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", () => {
+      if (!confirm("Delete this weekly review?")) return;
+      state.weeklyReviews = state.weeklyReviews.filter(w => w.id !== existing.id);
+      saveState(); goRoute("weekly");
+    });
+    actions.appendChild(delBtn);
+  }
+  panel.appendChild(actions);
+}
+
+// ---------- Monthly Reviews ----------
+function renderMonthly() {
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = "Monthly Reviews";
+  app.appendChild(h2);
+  const addBtn = document.createElement("button");
+  addBtn.className = "btn"; addBtn.textContent = "+ New Monthly Review";
+  addBtn.addEventListener("click", () => openMonthlyForm(null));
+  app.appendChild(addBtn);
+  const ul = document.createElement("ul"); ul.className = "entities"; ul.style.marginTop = "1rem";
+  app.appendChild(ul);
+  if (!state.monthlyReviews.length) { app.appendChild(emptyMsg("No monthly reviews yet.")); return; }
+  state.monthlyReviews.forEach(r => ul.appendChild(reviewRow(r, "monthly")));
+}
+
+function openMonthlyForm(id) {
+  const existing = id ? findMonthly(id) : null;
+  const draft = existing ? { ...existing, label: existing.monthLabel } : { label: "", mainGoals: "", wins: "", lessons: "", rating: 3, goalCompletionPct: "" };
+  app.innerHTML = "";
+  const h2 = document.createElement("h2"); h2.textContent = existing ? "Edit Monthly Review" : "New Monthly Review";
+  app.appendChild(h2);
+  const panel = document.createElement("div"); panel.className = "edit-panel";
+  app.appendChild(panel);
+  const f = reviewFormFields(panel, draft, "Month Label");
+
+  const actions = document.createElement("div"); actions.className = "edit-actions";
+  const saveBtn = document.createElement("button"); saveBtn.className = "btn primary"; saveBtn.textContent = "Save";
+  saveBtn.addEventListener("click", () => {
+    const payload = {
+      monthLabel: f.labelInput.value.trim() || "Untitled Month",
+      mainGoals: f.goalsInput.value.trim(), wins: f.winsInput.value.trim(), lessons: f.lessonsInput.value.trim(),
+      rating: parseInt(f.ratingSel.value, 10),
+      goalCompletionPct: f.pctInput.value === "" ? null : parseInt(f.pctInput.value, 10),
+    };
+    if (existing) { Object.assign(existing, payload); }
+    else { state.monthlyReviews.push({ id: "M" + nextIdCounter++, ...payload }); }
+    saveState(); goRoute("monthly");
+  });
+  const cancelBtn = document.createElement("button"); cancelBtn.className = "btn secondary"; cancelBtn.textContent = "Cancel";
+  cancelBtn.addEventListener("click", () => goRoute("monthly"));
+  actions.append(saveBtn, cancelBtn);
+  if (existing) {
+    const delBtn = document.createElement("button"); delBtn.className = "btn danger"; delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", () => {
+      if (!confirm("Delete this monthly review?")) return;
+      state.monthlyReviews = state.monthlyReviews.filter(m => m.id !== existing.id);
+      saveState(); goRoute("monthly");
+    });
+    actions.appendChild(delBtn);
+  }
+  panel.appendChild(actions);
+}
+
+// ---------- Routing ----------
+const app = document.getElementById("app");
+const topNav = document.getElementById("top-nav");
+
+function goRoute(route) {
+  const newHash = "#/" + route;
+  if (location.hash === newHash) render(); else location.hash = newHash;
+}
+
+function render() {
+  const route = (location.hash.replace(/^#\/?/, "") || "dashboard").split("/")[0];
+  [...topNav.children].forEach(a => a.classList.toggle("active", a.dataset.route === route));
+  if (route === "dashboard") renderDashboard();
+  else if (route === "journal") renderJournal();
+  else if (route === "weekly") renderWeekly();
+  else if (route === "monthly") renderMonthly();
+  else renderDashboard();
+  renderEditToolbar();
+}
+
+[...topNav.children].forEach(a => a.addEventListener("click", () => goRoute(a.dataset.route)));
+window.addEventListener("hashchange", render);
+
+function renderEditToolbar() {
+  const bar = document.getElementById("edit-toolbar");
+  bar.innerHTML = "";
+  const exportBtn = document.createElement("button");
+  exportBtn.className = "btn secondary"; exportBtn.textContent = "Export data";
+  exportBtn.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "journal-web-data.json"; a.click();
+    URL.revokeObjectURL(url);
+  });
+  bar.appendChild(exportBtn);
+}
+
+render();
+</script>
+</body>
+</html>
